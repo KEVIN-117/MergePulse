@@ -1,23 +1,26 @@
-import { Controller, Get, NotFoundException, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
-import { AuthResponse } from './types/auth-response.interface';
 import { GithubAuthUser } from './types/github-auth-user.interface';
 import { User } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
-import { JwtAuthGuard } from 'src/common/guards/jwt-auth.guard';
+import { Public } from 'src/common/decorators/public.decorator';
+import { CurrentUser } from 'src/common/decorators/current-user.decorator';
+import type { AuthUser } from 'src/common/auth/auth-user.interface';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService, private readonly configService: ConfigService) { }
 
+  @Public()
   @Get('github/login')
   @UseGuards(AuthGuard('github'))
   githubLogin(): void {
     return;
   }
 
+  @Public()
   @UseGuards(AuthGuard('github'))
   @Get('/github/callback')
   async githubCallback(@Req() req: Request & { user: GithubAuthUser }, @Res() res: Response): Promise<void> {
@@ -36,7 +39,6 @@ export class AuthController {
   }
 
   @Get('github/install')
-  @UseGuards(JwtAuthGuard)
   installApp(@Res() res: Response) {
     const githubAppSlug = this.configService.getOrThrow<string>('GITHUB_APP_SLUG');
     const url = `https://github.com/apps/${githubAppSlug}/installations/new`;
@@ -44,42 +46,56 @@ export class AuthController {
   }
 
 
+  /**
+   * Setup URL de la GitHub App. Solo vincula la organización si GitHub
+   * confirma que la instalación pertenece al usuario autenticado.
+   */
   @Get('github/app-callback')
-  @UseGuards(JwtAuthGuard)
   async appInstallCallback(
     @Query('installation_id') installationId: string,
     @Query('setup_action') action: string,
     @Res() res: Response,
-    @Req() req: Request & { user: User },
+    @CurrentUser() user: AuthUser,
   ) {
-    const user = req.user;
-
-    await this.authService.handleAppInstallation({ installationId, action, userId: user.id });
+    await this.authService.handleAppInstallation({ installationId, action, user });
     const frontendUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
     res.redirect(`${frontendUrl}/dashboard?onboarding=complete`);
   }
 
+  /**
+   * Igual que app-callback pero responde JSON: pensado para que el frontend
+   * reciba el installation_id de GitHub y lo envíe con su token Bearer
+   * (una redirección del navegador desde GitHub no lleva esa cabecera).
+   */
+  @Post('github/installations')
+  linkInstallation(
+    @Body() body: { installationId?: string },
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.authService.handleAppInstallation({
+      installationId: body?.installationId ?? '',
+      user,
+    });
+  }
+
+  @Public()
   @Get('github/logout')
   githubLogout(): void {
     return;
   }
 
+  @Public()
   @Get('github/refresh')
   githubRefresh(): void {
     return;
   }
 
-  @Get("/user")
-  @UseGuards(AuthGuard('jwt'))
-  async getUser(@Req() req: Request & { user: User }): Promise<User> {
-    try {
-      const user = await this.authService.getUser(req.user.id);
-      if (!user) {
-        throw new NotFoundException('User not found');
-      }
-      return user;
-    } catch (error) {
-      throw error;
+  @Get('/user')
+  async getUser(@CurrentUser() authUser: AuthUser): Promise<User> {
+    const user = await this.authService.getUser(authUser.id);
+    if (!user) {
+      throw new NotFoundException('User not found');
     }
+    return user;
   }
 }
