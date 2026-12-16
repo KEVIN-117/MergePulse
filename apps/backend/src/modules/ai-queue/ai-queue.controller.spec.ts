@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { AiQueueModuleController } from './ai-queue.controller';
 import { AiQueueService } from './ai-queue.service';
-import { CreateAiQueueDto } from './dto/create-ai-queue.dto';
+import { AuthUser } from '../../common/auth/auth-user.interface';
 
 /* ─────────────────────────────────────────────
    Constants & fixtures
@@ -11,10 +11,12 @@ import { CreateAiQueueDto } from './dto/create-ai-queue.dto';
 const PULL_REQUEST_ID = 'pr-1';
 const REVIEW_ID = 'review-1';
 
-const createDto: CreateAiQueueDto = {
-  userId: 'user-1',
-  repositoryId: 'repo-1',
-  githubInstallationId: '42',
+const authUser: AuthUser = {
+  id: 'user-1',
+  githubId: '1',
+  githubUsername: 'octocat',
+  organizationId: 'org-1',
+  role: 'DEVELOPER',
 };
 
 const mockReviewStatus = {
@@ -36,7 +38,7 @@ describe('AiQueueModuleController', () => {
 
   beforeEach(async () => {
     service = {
-      queueReview: jest.fn(),
+      queueReviewForUser: jest.fn(),
       sendAiReviewStatus: jest.fn(),
     } as unknown as jest.Mocked<AiQueueService>;
 
@@ -57,23 +59,19 @@ describe('AiQueueModuleController', () => {
   /* ------------------------------------------------------------------ */
 
   describe('queueReview', () => {
-    it('should delegate to AiQueueService.queueReview with correct parameters', async () => {
-      service.queueReview.mockResolvedValue(undefined);
+    it('should delegate to AiQueueService.queueReviewForUser with the authenticated user', async () => {
+      service.queueReviewForUser.mockResolvedValue({ aiReviewId: REVIEW_ID });
 
-      await controller.queueReview(PULL_REQUEST_ID, createDto);
+      const result = await controller.queueReview(PULL_REQUEST_ID, authUser);
 
-      expect(service.queueReview).toHaveBeenCalledWith(
-        PULL_REQUEST_ID,
-        createDto.userId,
-        createDto.repositoryId,
-        createDto.githubInstallationId,
-      );
+      expect(service.queueReviewForUser).toHaveBeenCalledWith(PULL_REQUEST_ID, authUser);
+      expect(result).toEqual({ aiReviewId: REVIEW_ID });
     });
 
     it('should propagate errors thrown by the service', async () => {
-      service.queueReview.mockRejectedValue(new Error('Queue unavailable'));
+      service.queueReviewForUser.mockRejectedValue(new Error('Queue unavailable'));
 
-      await expect(controller.queueReview(PULL_REQUEST_ID, createDto)).rejects.toThrow('Queue unavailable');
+      await expect(controller.queueReview(PULL_REQUEST_ID, authUser)).rejects.toThrow('Queue unavailable');
     });
   });
 
@@ -85,9 +83,9 @@ describe('AiQueueModuleController', () => {
     it('should return review status from AiQueueService', async () => {
       service.sendAiReviewStatus.mockResolvedValue(mockReviewStatus as any);
 
-      const result = await controller.getReviewStatus(REVIEW_ID);
+      const result = await controller.getReviewStatus(REVIEW_ID, authUser);
 
-      expect(service.sendAiReviewStatus).toHaveBeenCalledWith(REVIEW_ID);
+      expect(service.sendAiReviewStatus).toHaveBeenCalledWith(REVIEW_ID, authUser);
       expect(result).toEqual(mockReviewStatus);
     });
 
@@ -96,7 +94,7 @@ describe('AiQueueModuleController', () => {
         new NotFoundException(`The review with id ${REVIEW_ID} not found`),
       );
 
-      await expect(controller.getReviewStatus(REVIEW_ID)).rejects.toThrow(NotFoundException);
+      await expect(controller.getReviewStatus(REVIEW_ID, authUser)).rejects.toThrow(NotFoundException);
     });
   });
 });

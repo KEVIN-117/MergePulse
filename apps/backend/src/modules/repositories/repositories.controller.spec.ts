@@ -8,7 +8,7 @@ describe('RepositoriesController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RepositoriesController],
-      providers: [RepositoriesService],
+      providers: [{ provide: RepositoriesService, useValue: {} }],
     }).compile();
 
     controller = module.get<RepositoriesController>(RepositoriesController);
@@ -16,5 +16,9 @@ describe('RepositoriesController', () => {
 
   it('should be defined', () => {
     expect(controller).toBeDefined();
+  });
+
+  it('should not expose an open create endpoint', () => {
+    expect((controller as any).create).toBeUndefined();
   });
 });

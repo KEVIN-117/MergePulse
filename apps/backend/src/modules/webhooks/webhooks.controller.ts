@@ -3,11 +3,14 @@ import { WebhooksService } from './webhooks.service';
 import { CreateWebhookDto } from './dto/create-webhook.dto';
 import { UpdateWebhookDto } from './dto/update-webhook.dto';
 import { GithubWebhookGuard } from 'src/common/guards/github-webhook.guard';
+import { Public } from 'src/common/decorators/public.decorator';
 
 @Controller('webhooks')
 export class WebhooksController {
   constructor(private readonly webhooksService: WebhooksService) { }
 
+  // Sin sesión de usuario: GitHub se autentica con la firma HMAC (GithubWebhookGuard).
+  @Public()
   @Post("github/watch")
   @HttpCode(HttpStatus.OK)
   @UseGuards(GithubWebhookGuard)

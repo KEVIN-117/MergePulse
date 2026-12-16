@@ -11,6 +11,9 @@ import { UserModule } from './modules/user/user.module';
 import { RepositoriesModule } from './modules/repositories/repositories.module';
 import { AiQueueModule } from './modules/ai-queue/ai-queue.module';
 import { BullModule } from '@nestjs/bullmq';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
 
 @Module({
   imports: [
@@ -35,6 +38,11 @@ import { BullModule } from '@nestjs/bullmq';
     AiQueueModule
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // Orden importante: primero autenticación, luego roles.
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
+  ],
 })
 export class AppModule { }
